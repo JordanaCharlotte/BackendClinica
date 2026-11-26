@@ -10,34 +10,92 @@ export async function crearCita({
   correo,
   precio,
 }) {
-  const { rows } = await pool.query(
-    `INSERT INTO citas
-      (usuario_id, servicio_id, nutricionista_id, fecha, hora, nombre, correo, precio)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     RETURNING
-       id,
-       usuario_id,
-       servicio_id,
-       nutricionista_id,
-       fecha,
-       hora,
-       nombre,
-       correo,
-       precio,
-       estado`,
-    [
-      usuarioId,
-      servicioId,
-      nutricionistaId,
-      fecha,
-      hora,
-      nombre,
-      correo,
-      precio,
-    ],
-  );
+  const client = await pool.connect();
 
-  return rows[0];
+  try {
+    await client.query('BEGIN');
+
+    const servicioResult = await client.query(
+      `SELECT id, disponibilidad, cupos
+       FROM servicios
+       WHERE id = $1
+       FOR UPDATE`,
+      [servicioId],
+    );
+
+    if (servicioResult.rows.length === 0) {
+      const error = new Error('El servicio no existe.');
+      error.code = 'SERVICIO_NO_EXISTE';
+      throw error;
+    }
+
+    const servicio = servicioResult.rows[0];
+
+    if (!servicio.disponibilidad || servicio.cupos <= 0) {
+      const error = new Error(
+        'El servicio no está disponible o no tiene cupos.',
+      );
+      error.code = 'SERVICIO_NO_DISPONIBLE';
+      throw error;
+    }
+
+    const nutricionistaResult = await client.query(
+      `SELECT id
+       FROM nutricionistas
+       WHERE id = $1`,
+      [nutricionistaId],
+    );
+
+    if (nutricionistaResult.rows.length === 0) {
+      const error = new Error('El nutricionista no existe.');
+      error.code = 'NUTRICIONISTA_NO_EXISTE';
+      throw error;
+    }
+
+    const citaResult = await client.query(
+      `INSERT INTO citas
+        (usuario_id, servicio_id, nutricionista_id, fecha, hora, nombre, correo, precio)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING
+         id,
+         usuario_id,
+         servicio_id,
+         nutricionista_id,
+         fecha::text AS fecha,
+         hora,
+         nombre,
+         correo,
+         precio,
+         estado`,
+      [
+        usuarioId,
+        servicioId,
+        nutricionistaId,
+        fecha,
+        hora,
+        nombre,
+        correo,
+        precio,
+      ],
+    );
+
+    await client.query(
+      `UPDATE servicios
+       SET cupos = cupos - 1,
+           disponibilidad = (cupos - 1 > 0)
+       WHERE id = $1`,
+      [servicioId],
+    );
+
+    await client.query('COMMIT');
+
+    return citaResult.rows[0];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function buscarCitasPorUsuario(usuarioId) {
@@ -49,7 +107,7 @@ export async function buscarCitasPorUsuario(usuarioId) {
        s.nombre AS servicio,
        c.nutricionista_id,
        n.nombre AS nutricionista,
-       c.fecha,
+       c.fecha::text AS fecha,
        c.hora,
        c.nombre,
        c.correo,
@@ -77,7 +135,7 @@ export async function buscarTodasLasCitas() {
        s.nombre AS servicio,
        c.nutricionista_id,
        n.nombre AS nutricionista,
-       c.fecha,
+       c.fecha::text AS fecha,
        c.hora,
        c.nombre,
        c.correo,
@@ -93,6 +151,33 @@ export async function buscarTodasLasCitas() {
   return rows;
 }
 
+export async function existeHorario(
+  nutricionistaId,
+  fecha,
+  hora,
+  idExcluir = null,
+) {
+  const resultado = await pool.query(
+    'SELECT id ' +
+      'FROM citas ' +
+      'WHERE nutricionista_id = $1 ' +
+      'AND fecha = $2 ' +
+      'AND hora = $3 ' +
+      'AND estado <> $4 ' +
+      'AND ($5::integer IS NULL OR id <> $5::integer)',
+    [
+      nutricionistaId,
+      fecha,
+      hora,
+      'cancelada',
+      idExcluir,
+    ],
+  );
+
+  return resultado.rows.length > 0;
+}
+
+
 export async function buscarCitaPorId(id) {
   const { rows } = await pool.query(
     `SELECT
@@ -102,7 +187,7 @@ export async function buscarCitaPorId(id) {
        s.nombre AS servicio,
        c.nutricionista_id,
        n.nombre AS nutricionista,
-       c.fecha,
+       c.fecha::text AS fecha,
        c.hora,
        c.nombre,
        c.correo,
@@ -130,7 +215,7 @@ export async function actualizarCita(id, { fecha, hora, estado }) {
        usuario_id,
        servicio_id,
        nutricionista_id,
-       fecha,
+       fecha::text AS fecha,
        hora,
        nombre,
        correo,

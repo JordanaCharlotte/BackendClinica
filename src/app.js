@@ -2,6 +2,8 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import swaggerUi from 'swagger-ui-express';
+import swaggerDocument from './config/swagger.js';
 import healthRoute from './route/health.route.js';
 import authRoute from './route/auth.route.js';
 import usuarioRoute from './route/usuario.route.js';
@@ -23,6 +25,7 @@ app.use('/api/usuarios', usuarioRoute);
 app.use('/api/citas', citaRoute);
 app.use('/api/servicios', servicioRoute);
 app.use('/api/nutricionistas', nutricionistaRoute);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 // Documentación de la API con Swagger: http://localhost:3000/api-docs
 const documentoApi = yaml.load(fs.readFileSync(new URL('../docs/openapi.yaml', import.meta.url), 'utf8'));
