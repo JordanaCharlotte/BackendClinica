@@ -28,6 +28,9 @@ swaggerDocument.components = {
 };
 swaggerDocument.tags = [...docAuth.tags.filter((t) => ['Health', 'Auth', 'Usuarios'].includes(t.name)), ...(swaggerDocument.tags ?? [])];
 
+// Swagger prueba los endpoints en este mismo servidor, sin importar su IP.
+swaggerDocument.servers = [{ url: '/', description: 'Backend NutriVida (esta instancia)' }];
+
 const app = express();
 
 app.use(cors({ origin: process.env.CORS_ORIGINS.split(',') })); // solo el frontend permitido
