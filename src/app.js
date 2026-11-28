@@ -10,9 +10,23 @@ import usuarioRoute from './route/usuario.route.js';
 import citaRoute from './route/cita.route.js';
 import servicioRoute from './route/servicio.route.js';
 import nutricionistaRoute from './route/nutricionista.route.js';
+
 import fs from 'fs';
 import * as yaml from 'js-yaml';
-import swaggerUi from 'swagger-ui-express';
+
+// Suma al Swagger del equipo los endpoints de autenticación, usuarios y health (docs/openapi.yaml).
+const docAuth = yaml.load(fs.readFileSync(new URL('../docs/openapi.yaml', import.meta.url), 'utf8'));
+for (const [ruta, def] of Object.entries(docAuth.paths)) {
+  if (/^\/(auth|usuarios|health)/.test(ruta)) swaggerDocument.paths['/api' + ruta] ??= def;
+}
+const comp = swaggerDocument.components ?? {};
+swaggerDocument.components = {
+  ...comp,
+  schemas: { ...docAuth.components.schemas, ...(comp.schemas ?? {}) },
+  responses: { ...docAuth.components.responses, ...(comp.responses ?? {}) },
+  securitySchemes: { ...docAuth.components.securitySchemes, ...(comp.securitySchemes ?? {}) },
+};
+swaggerDocument.tags = [...docAuth.tags.filter((t) => ['Health', 'Auth', 'Usuarios'].includes(t.name)), ...(swaggerDocument.tags ?? [])];
 
 const app = express();
 
@@ -27,9 +41,6 @@ app.use('/api/servicios', servicioRoute);
 app.use('/api/nutricionistas', nutricionistaRoute);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
-// Documentación de la API con Swagger: http://localhost:3000/api-docs
-const documentoApi = yaml.load(fs.readFileSync(new URL('../docs/openapi.yaml', import.meta.url), 'utf8'));
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(documentoApi));
 
 
 // Si la ruta no existe: 404
