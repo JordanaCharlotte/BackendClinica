@@ -76,7 +76,7 @@ components:
         rol: { type: string, enum: [admin, cliente] }
     Registro:
       type: object
-      required: [run, nombre, apellidos, correo, password]
+      required: [run, nombre, apellidos, correo, password, confirmarPassword, aceptaTerminos]
       properties:
         run: { type: string, example: '9.876.543-3' }
         nombre: { type: string, example: 'Camila' }
