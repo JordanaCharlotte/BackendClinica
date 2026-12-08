@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: API NutriVida
-  version: 1.0.0
+  version: 3.0.0
   description: >
     Backend de la clínica NutriVida (Node.js + Express + PostgreSQL en AWS RDS).
     Para probar las rutas protegidas: usa POST /auth/login, copia el token
@@ -14,7 +14,9 @@ tags:
   - name: Auth
     description: Registro, inicio de sesión y usuario actual (JWT)
   - name: Usuarios
-    description: Administración de usuarios (solo admin)
+    description: Administración de usuarios, roles y cuentas (solo admin)
+  - name: Reportes
+    description: Reportes administrativos calculados con la base de datos (solo admin)
   - name: Citas
     description: Agendamiento de citas
   - name: Servicios
@@ -73,7 +75,10 @@ components:
         apellidos: { type: string, example: 'NutriVida' }
         correo: { type: string, example: 'admin@clinica.cl' }
         telefono: { type: string, example: '+56912345678' }
-        rol: { type: string, enum: [admin, cliente] }
+        rol: { type: string, enum: [admin, cliente, nutricionista], description: 'cliente = paciente' }
+        activo: { type: boolean, example: true, description: 'false = cuenta desactivada (no puede iniciar sesión)' }
+        nutricionista_id: { type: string, nullable: true, example: null, description: 'Profesional vinculado (solo rol nutricionista)' }
+        creado_en: { type: string, format: date-time }
     Registro:
       type: object
       required: [run, nombre, apellidos, correo, password, confirmarPassword, aceptaTerminos]
@@ -85,6 +90,7 @@ components:
         telefono: { type: string, example: '+56912345678' }
         password: { type: string, example: 'Clave1234!' }
         confirmarPassword: { type: string, example: 'Clave1234!' }
+        aceptaTerminos: { type: boolean, example: true }
     Login:
       type: object
       required: [correo, password]
@@ -106,8 +112,75 @@ components:
         apellidos: { type: string, example: 'Prueba Editada' }
         correo: { type: string, example: 'demo.swagger@correo.cl' }
         telefono: { type: string, example: '+56987654321' }
-        rol: { type: string, enum: [admin, cliente], example: cliente }
+        rol: { type: string, enum: [admin, cliente, nutricionista], example: cliente }
+        nutricionistaId: { type: string, example: 'NUT001', description: 'Obligatorio si el rol es nutricionista.' }
         password: { type: string, description: 'Opcional. Vacío = mantener la actual.' }
+    PerfilEdicion:
+      type: object
+      required: [nombre, apellidos]
+      description: El RUN, el correo y el rol no se cambian desde el perfil propio.
+      properties:
+        nombre: { type: string, example: 'Camila' }
+        apellidos: { type: string, example: 'Rojas Pérez' }
+        telefono: { type: string, example: '+56922222222' }
+        password: { type: string, description: 'Opcional. Vacío = mantener la actual.' }
+        confirmarPassword: { type: string, description: 'Obligatorio si se envía password.' }
+    EstadoCuenta:
+      type: object
+      required: [activo]
+      properties:
+        activo: { type: boolean, example: false }
+    FilaReporte:
+      type: object
+      properties:
+        etiqueta: { type: string, example: 'confirmada' }
+        cantidad: { type: integer, example: 4 }
+        porcentaje: { type: integer, example: 40 }
+    ResumenDashboard:
+      type: object
+      properties:
+        total_usuarios: { type: integer, example: 12 }
+        total_pacientes: { type: integer, example: 9 }
+        total_cuentas_nutricionista: { type: integer, example: 2 }
+        total_admins: { type: integer, example: 1 }
+        cuentas_desactivadas: { type: integer, example: 1 }
+        pacientes_nuevos_30_dias: { type: integer, example: 3 }
+        total_servicios: { type: integer, example: 10 }
+        servicios_criticos: { type: integer, example: 2 }
+        total_nutricionistas: { type: integer, example: 4 }
+        total_citas: { type: integer, example: 20 }
+        citas_pendientes: { type: integer, example: 5 }
+        citas_proximas: { type: integer, example: 7 }
+        ingresos: { type: integer, example: 540000 }
+        ultimas_citas: { type: array, items: { type: object } }
+    ReporteCitas:
+      type: object
+      properties:
+        filtros: { type: object }
+        total_citas: { type: integer, example: 20 }
+        ingresos: { type: integer, example: 540000 }
+        inasistencias: { type: integer, example: 2 }
+        tasa_inasistencia: { type: number, example: 10 }
+        por_estado: { type: array, items: { $ref: '#/components/schemas/FilaReporte' } }
+        por_nutricionista:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, example: 'NUT001' }
+              etiqueta: { type: string, example: 'Nut. Carolina Fuentes M.' }
+              cantidad: { type: integer, example: 8 }
+              inasistencias: { type: integer, example: 1 }
+              tasa_inasistencia: { type: number, example: 12.5 }
+        por_mes: { type: array, items: { $ref: '#/components/schemas/FilaReporte' } }
+        ingresos_por_servicio:
+          type: array
+          items:
+            type: object
+            properties:
+              etiqueta: { type: string, example: 'Primera consulta nutricional' }
+              monto: { type: integer, example: 210000 }
+        citas: { type: array, items: { type: object } }
     Cita:
       type: object
       properties:
@@ -214,6 +287,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { ok: false, error: 'Correo o contraseña incorrectos.' }
+        '403':
+          description: La cuenta fue desactivada por un administrador
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { ok: false, error: 'Tu cuenta está desactivada. Contacta a la clínica.' }
         '429': { description: Demasiados intentos fallidos (máximo 10 cada 15 minutos) }
   /auth/me:
     get:
@@ -227,7 +306,42 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Usuario' }
         '401': { $ref: '#/components/responses/SinToken' }
+        '403': { description: Cuenta desactivada }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Auth]
+      summary: Edita el perfil propio (nombre, apellidos, teléfono y contraseña)
+      description: Cualquier rol puede editar sus propios datos. El rol, el RUN y el correo no se pueden cambiar aquí.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PerfilEdicion' }
+      responses:
+        '200':
+          description: Perfil actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { description: Cuenta desactivada }
+
+  /auth/renovar:
+    post:
+      tags: [Auth]
+      summary: Renueva el token JWT antes de que venza
+      description: Con un token vigente entrega uno nuevo con 15 minutos más. El frontend lo pide cada 10 minutos.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Token nuevo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Sesion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { description: Cuenta desactivada }
 
   /usuarios:
     get:
@@ -247,6 +361,19 @@ paths:
   /usuarios/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Usuarios]
+      summary: Obtiene un usuario por id
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Usuario encontrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
     put:
       tags: [Usuarios]
       summary: Modifica un usuario
@@ -277,6 +404,85 @@ paths:
         '403': { $ref: '#/components/responses/SinPermiso' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { description: No se puede eliminar al único administrador }
+
+  /usuarios/{id}/estado:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      tags: [Usuarios]
+      summary: Activa o desactiva una cuenta
+      description: >
+        Una cuenta desactivada no puede iniciar sesión y sus tokens dejan de servir de inmediato,
+        pero sus citas e historial se conservan. El admin no puede desactivarse a sí mismo
+        ni desactivar al único administrador activo.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EstadoCuenta' }
+      responses:
+        '200':
+          description: Estado actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usuario' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { description: No puedes desactivar tu propia cuenta ni al único administrador activo }
+
+  /usuarios/{id}/citas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Usuarios]
+      summary: Historial de citas de un usuario
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Citas del usuario
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Cita' } }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /reportes/resumen:
+    get:
+      tags: [Reportes]
+      summary: Totales del dashboard y últimas solicitudes
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Resumen calculado con la base de datos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResumenDashboard' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /reportes/citas:
+    get:
+      tags: [Reportes]
+      summary: Atenciones por período, estado y nutricionista, inasistencias e ingresos
+      description: Solo datos administrativos (cantidades, estados y montos), sin información clínica.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: desde, in: query, schema: { type: string, format: date, example: '2026-12-01' } }
+        - { name: hasta, in: query, schema: { type: string, format: date, example: '2026-12-31' } }
+        - { name: nutricionistaId, in: query, schema: { type: string, example: 'NUT001' } }
+      responses:
+        '200':
+          description: Reporte del período
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReporteCitas' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
 
   /citas:
     get:
