@@ -2,6 +2,7 @@
 // Mismos nombres, reglas y mensajes que authService.js del frontend.
 import bcrypt from 'bcrypt';
 import * as Usuario from '../repository/usuario.repository.js';
+import * as Cita from '../repository/cita.repository.js';
 import * as Nutricionista from '../repository/nutricionista.repository.js';
 import { formatearRun, ROLES } from '../validator/validaciones.js';
 
@@ -14,6 +15,12 @@ export async function obtenerUsuario(id) {
   const usuario = await Usuario.buscarPorId(id);
   if (!usuario) return { ok: false, estado: 404, error: 'El usuario no existe.' };
   return { ok: true, estado: 200, usuario };
+}
+
+// Historial de citas de un usuario, de la más reciente a la más antigua.
+export async function historialCitas(id) {
+  if (!(await Usuario.buscarPorId(id))) return { ok: false, estado: 404, error: 'El usuario no existe.' };
+  return { ok: true, estado: 200, citas: await Cita.buscarCitasPorUsuario(id) };
 }
 
 // Activa o desactiva una cuenta. El admin no puede desactivarse a sí mismo

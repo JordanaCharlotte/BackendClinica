@@ -21,6 +21,16 @@ export async function obtener(req, res) {
   res.json(resultado.usuario);
 }
 
+// GET /api/usuarios/:id/citas: historial de solicitudes de un usuario (solo admin).
+export async function historialCitas(req, res) {
+  const id = leerId(req);
+  if (!id) return res.status(404).json({ error: 'El usuario no existe.' });
+
+  const resultado = await usuarioService.historialCitas(id);
+  if (!resultado.ok) return res.status(resultado.estado).json({ error: resultado.error });
+  res.json(resultado.citas);
+}
+
 // PATCH /api/usuarios/:id/estado con { "activo": false } desactiva la cuenta.
 export async function cambiarEstado(req, res) {
   const id = leerId(req);
