@@ -17,6 +17,8 @@ tags:
     description: Administración de usuarios, roles y cuentas (solo admin)
   - name: Reportes
     description: Reportes administrativos calculados con la base de datos (solo admin)
+  - name: Contacto
+    description: Formulario de contacto del sitio (enviar es público; leer es solo admin)
   - name: Citas
     description: Agendamiento de citas
   - name: Servicios
@@ -130,6 +132,22 @@ components:
       required: [activo]
       properties:
         activo: { type: boolean, example: false }
+    MensajeContacto:
+      type: object
+      required: [nombre, correo, asunto, mensaje]
+      properties:
+        nombre: { type: string, example: 'Pedro Soto' }
+        correo: { type: string, example: 'pedro@correo.cl' }
+        asunto: { type: string, enum: ['Consulta general', 'Agendamiento', 'Planes y precios', 'Reclamo o sugerencia'] }
+        mensaje: { type: string, minLength: 10, maxLength: 500, example: 'Quisiera saber si atienden los sábados.' }
+    MensajeGuardado:
+      allOf:
+        - $ref: '#/components/schemas/MensajeContacto'
+        - type: object
+          properties:
+            id: { type: integer, example: 1 }
+            leido: { type: boolean, example: false }
+            creado_en: { type: string, format: date-time }
     FilaReporte:
       type: object
       properties:
@@ -152,6 +170,7 @@ components:
         citas_pendientes: { type: integer, example: 5 }
         citas_proximas: { type: integer, example: 7 }
         ingresos: { type: integer, example: 540000 }
+        mensajes_sin_leer: { type: integer, example: 2 }
         ultimas_citas: { type: array, items: { type: object } }
     ReporteCitas:
       type: object
@@ -483,6 +502,58 @@ paths:
         '400': { $ref: '#/components/responses/Validacion' }
         '401': { $ref: '#/components/responses/SinToken' }
         '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /contacto:
+    post:
+      tags: [Contacto]
+      summary: Envía un mensaje desde el formulario de contacto (público)
+      description: Se valida en el servidor. Máximo 5 mensajes cada 15 minutos por IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MensajeContacto' }
+      responses:
+        '201': { description: Mensaje guardado }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '429': { description: Demasiados mensajes en poco tiempo }
+    get:
+      tags: [Contacto]
+      summary: Lista los mensajes recibidos (solo admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: pendientes, in: query, schema: { type: boolean }, description: 'true = solo los no leídos' }
+      responses:
+        '200':
+          description: Mensajes, del más nuevo al más antiguo
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MensajeGuardado' } }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /contacto/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      tags: [Contacto]
+      summary: Marca un mensaje como leído o no leído (solo admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [leido], properties: { leido: { type: boolean, example: true } } }
+      responses:
+        '200':
+          description: Mensaje actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MensajeGuardado' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
 
   /citas:
     get:

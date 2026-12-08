@@ -4,6 +4,7 @@
 --   2. Cuentas activas o desactivadas (el admin desactiva sin borrar el historial).
 --   3. Fecha de creación de la cuenta (para reportes de pacientes nuevos).
 --   4. Estado "inasistencia" en las citas (para la tasa de inasistencia de los reportes).
+--   5. Tabla de mensajes del formulario de contacto.
 SET search_path TO app;
 
 ALTER TABLE usuarios ALTER COLUMN rol TYPE VARCHAR(15);
@@ -17,3 +18,14 @@ ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nutricionista_id VARCHAR(10) REFER
 ALTER TABLE citas DROP CONSTRAINT IF EXISTS citas_estado_check;
 ALTER TABLE citas ADD CONSTRAINT citas_estado_check
   CHECK (estado IN ('pendiente', 'confirmada', 'reprogramada', 'cancelada', 'inasistencia'));
+
+-- 5. Mensajes del formulario de contacto (antes se guardaban en el navegador).
+CREATE TABLE IF NOT EXISTS mensajes_contacto (
+    id        SERIAL PRIMARY KEY,
+    nombre    VARCHAR(50)  NOT NULL,
+    correo    VARCHAR(100) NOT NULL,
+    asunto    VARCHAR(40)  NOT NULL,
+    mensaje   VARCHAR(500) NOT NULL,
+    leido     BOOLEAN      NOT NULL DEFAULT FALSE,
+    creado_en TIMESTAMP    NOT NULL DEFAULT NOW()
+);

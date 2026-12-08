@@ -236,6 +236,16 @@ Sin token responde **401**; con un usuario que no es admin responde **403**.
 - Desactivar no borra: la persona no puede entrar, pero sus citas e historial se conservan.
 - El administrador no puede desactivarse a sí mismo ni desactivar al único administrador activo (409).
 
+## Contacto
+
+El formulario de la página /contacto guarda los mensajes en la tabla `mensajes_contacto`. Enviar es público (con validación en el servidor y máximo 5 mensajes cada 15 minutos por IP); leerlos es solo para administradores.
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| POST | `/api/contacto` | Cualquiera | Envía un mensaje |
+| GET | `/api/contacto?pendientes=true` | Admin | Lista los mensajes (o solo los no leídos) |
+| PATCH | `/api/contacto/:id` | Admin | Marca un mensaje como leído (`{ "leido": true }`) |
+
 ## Reportes
 
 Solo para administradores. Todo se calcula con consultas SQL sobre la base real y muestra solo datos administrativos (cantidades, estados y montos), sin información clínica.

@@ -69,3 +69,13 @@ CREATE TABLE IF NOT EXISTS sesiones (
     expira_en  TIMESTAMP    NOT NULL,
     revocada   BOOLEAN      NOT NULL DEFAULT FALSE
 );
+-- Mensajes del formulario de contacto (página /contacto). El admin los revisa en el panel.
+CREATE TABLE IF NOT EXISTS mensajes_contacto (
+    id        SERIAL PRIMARY KEY,
+    nombre    VARCHAR(50)  NOT NULL,
+    correo    VARCHAR(100) NOT NULL,
+    asunto    VARCHAR(40)  NOT NULL,
+    mensaje   VARCHAR(500) NOT NULL,
+    leido     BOOLEAN      NOT NULL DEFAULT FALSE,
+    creado_en TIMESTAMP    NOT NULL DEFAULT NOW()
+);

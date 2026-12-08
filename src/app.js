@@ -11,6 +11,7 @@ import citaRoute from './route/cita.route.js';
 import servicioRoute from './route/servicio.route.js';
 import nutricionistaRoute from './route/nutricionista.route.js';
 import reporteRoute from './route/reporte.route.js';
+import contactoRoute from './route/contacto.route.js';
 
 import fs from 'fs';
 import * as yaml from 'js-yaml';
@@ -18,7 +19,7 @@ import * as yaml from 'js-yaml';
 // Suma al Swagger del equipo los endpoints de autenticación, usuarios y health (docs/openapi.yaml).
 const docAuth = yaml.load(fs.readFileSync(new URL('../docs/openapi.yaml', import.meta.url), 'utf8'));
 for (const [ruta, def] of Object.entries(docAuth.paths)) {
-  if (/^\/(auth|usuarios|health|reportes)/.test(ruta)) swaggerDocument.paths['/api' + ruta] ??= def;
+  if (/^\/(auth|usuarios|health|reportes|contacto)/.test(ruta)) swaggerDocument.paths['/api' + ruta] ??= def;
 }
 const comp = swaggerDocument.components ?? {};
 swaggerDocument.components = {
@@ -27,7 +28,7 @@ swaggerDocument.components = {
   responses: { ...docAuth.components.responses, ...(comp.responses ?? {}) },
   securitySchemes: { ...docAuth.components.securitySchemes, ...(comp.securitySchemes ?? {}) },
 };
-swaggerDocument.tags = [...docAuth.tags.filter((t) => ['Health', 'Auth', 'Usuarios', 'Reportes'].includes(t.name)), ...(swaggerDocument.tags ?? [])];
+swaggerDocument.tags = [...docAuth.tags.filter((t) => ['Health', 'Auth', 'Usuarios', 'Reportes', 'Contacto'].includes(t.name)), ...(swaggerDocument.tags ?? [])];
 
 // Swagger prueba los endpoints en este mismo servidor, sin importar su IP.
 swaggerDocument.servers = [{ url: '/', description: 'Backend NutriVida (esta instancia)' }];
@@ -44,6 +45,7 @@ app.use('/api/citas', citaRoute);
 app.use('/api/servicios', servicioRoute);
 app.use('/api/nutricionistas', nutricionistaRoute);
 app.use('/api/reportes', reporteRoute);
+app.use('/api/contacto', contactoRoute);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 

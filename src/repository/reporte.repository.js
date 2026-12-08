@@ -40,7 +40,8 @@ export async function resumen() {
        (SELECT COUNT(*)::int FROM citas) AS total_citas,
        (SELECT COUNT(*)::int FROM citas WHERE estado = 'pendiente') AS citas_pendientes,
        (SELECT COUNT(*)::int FROM citas WHERE fecha >= CURRENT_DATE AND estado IN ('pendiente', 'confirmada', 'reprogramada')) AS citas_proximas,
-       (SELECT COALESCE(SUM(precio), 0)::int FROM citas WHERE estado <> ALL($1)) AS ingresos`,
+       (SELECT COALESCE(SUM(precio), 0)::int FROM citas WHERE estado <> ALL($1)) AS ingresos,
+       (SELECT COUNT(*)::int FROM mensajes_contacto WHERE NOT leido) AS mensajes_sin_leer`,
     [SIN_INGRESO],
   );
   return rows[0];
