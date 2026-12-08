@@ -8,7 +8,8 @@ const pool = new pg.Pool({
   database: process.env.DB_NAME,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
-  ssl: { rejectUnauthorized: false }, // la RDS exige conexión cifrada
+  // La RDS exige conexión cifrada. DB_SSL=false solo para una base local de pruebas.
+  ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
   options: `-c search_path=${process.env.DB_SCHEMA},public`, // usa el esquema "app"
 });
 

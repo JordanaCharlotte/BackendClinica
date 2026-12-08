@@ -5,12 +5,16 @@ Está hecho con Node.js y Express, usa PostgreSQL en Amazon RDS y corre en una i
 
 Repositorio del frontend: https://github.com/JordanaCharlotte/Clinica.git
 
+Documentación de la API (Swagger): http://54.83.1.218:3000/api-docs
+
 ## Cómo ejecutarlo
 
 1. Instalar las dependencias con `npm install`
-2. Crear el archivo `.env` con los datos de la base de datos y la clave `JWT_SECRET`
-3. Cargar los datos de prueba con `npm run seed`
-4. Iniciar el servidor con `npm start`
+2. Copiar `.env.example` como `.env` y completar los datos de la base de datos y la clave `JWT_SECRET`
+3. Crear las tablas con `psql -f db/schema.sql` (base nueva) o actualizar una base existente con `psql -f db/migracion_eft.sql`
+4. Cargar los datos de prueba con `npm run seed`
+5. Iniciar el servidor con `npm start` (en el servidor se deja corriendo con pm2)
+6. Abrir la documentación en `http://localhost:3000/api-docs`
 
 ## Integrantes
 
@@ -61,6 +65,8 @@ Esta parte la hice yo (Jordana). Incluye el registro, el login y la ruta para sa
 | POST | `/api/auth/register` | No | Crear una cuenta nueva |
 | POST | `/api/auth/login` | No | Iniciar sesión y recibir el token |
 | GET | `/api/auth/me` | Sí | Ver los datos del usuario que inició sesión |
+| PUT | `/api/auth/me` | Sí | Editar el perfil propio (nombre, apellidos, teléfono y contraseña) |
+| POST | `/api/auth/renovar` | Sí | Recibir un token nuevo antes de que venza el actual |
 
 Cuando una ruta pide token, hay que mandarlo así en los headers:
 `Authorization: Bearer <token>`
@@ -69,7 +75,9 @@ Cuando una ruta pide token, hay que mandarlo así en los headers:
 
 - **Las contraseñas se guardan con bcrypt.** Así en la base de datos nunca queda la contraseña real, solo un hash.
 - **El registro siempre crea usuarios con rol cliente.** Aunque alguien mande `"rol": "admin"`, se ignora. Los administradores no se pueden registrar solos.
-- **El token dura 15 minutos** y solo guarda el id y el rol, nada de datos personales.
+- **El token dura 15 minutos** y solo guarda el id y el rol, nada de datos personales. Mientras la persona usa el sitio, el frontend pide un token nuevo cada 10 minutos con `POST /api/auth/renovar`, así la sesión no se corta.
+- **En cada ruta protegida se revisa la base de datos**, no solo el token: si el administrador desactiva una cuenta o le cambia el rol, se aplica de inmediato, sin esperar a que el token venza.
+- **El perfil propio no permite cambiar el rol.** `PUT /api/auth/me` solo acepta nombre, apellidos, teléfono y contraseña.
 - **El login responde el mismo mensaje** si el correo no existe o si la contraseña está mala. Así nadie puede averiguar qué correos están registrados.
 - **Usamos las mismas validaciones del frontend** (RUN, correo y contraseña), para que los mensajes de error sean iguales en los dos lados.
 
@@ -80,6 +88,7 @@ Cuando una ruta pide token, hay que mandarlo así en los headers:
 | 401 | No hay sesión | No se mandó el token, venció o lo modificaron | `Debes iniciar sesión.` / `Tu sesión expiró. Vuelve a iniciar sesión.` |
 | 401 | Login fallido | El correo o la contraseña están malos | `Correo o contraseña incorrectos.` |
 | 403 | No tiene permiso | Hay sesión, pero el usuario no tiene el rol que pide la ruta (por ejemplo, un cliente en una ruta de admin) | `No tienes permiso para esta acción.` |
+| 403 | Cuenta desactivada | El administrador desactivó la cuenta | `Tu cuenta está desactivada. Contacta a la clínica.` |
 
 La diferencia: con **401** el backend no sabe quién eres, y con **403** sabe quién eres, pero no te deja hacer esa acción.
 
@@ -207,3 +216,41 @@ Listar, modificar y eliminar son solo para administradores (usan verificarToken 
 - No se puede eliminar a un usuario que tiene citas registradas (responde 409).
 
 Sin token responde **401**; con un usuario que no es admin responde **403**.
+
+### Roles y cuentas
+
+| Rol | En la clínica | Qué puede hacer |
+|---|---|---|
+| `admin` | Administrador | Todo el panel: usuarios, roles, catálogo, citas y reportes |
+| `nutricionista` | Nutricionista | Cuenta vinculada a un profesional (`nutricionista_id`) |
+| `cliente` | Paciente | Agendar y ver sus citas, editar su perfil |
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/api/usuarios/:id` | Ver un usuario |
+| GET | `/api/usuarios/:id/citas` | Historial de citas de un usuario |
+| PATCH | `/api/usuarios/:id/estado` | Activar o desactivar una cuenta (`{ "activo": false }`) |
+
+- El registro público siempre crea pacientes; los otros roles los asigna un administrador.
+- Para el rol nutricionista hay que indicar qué profesional es (`nutricionistaId`).
+- Desactivar no borra: la persona no puede entrar, pero sus citas e historial se conservan.
+- El administrador no puede desactivarse a sí mismo ni desactivar al único administrador activo (409).
+
+## Contacto
+
+El formulario de la página /contacto guarda los mensajes en la tabla `mensajes_contacto`. Enviar es público (con validación en el servidor y máximo 5 mensajes cada 15 minutos por IP); leerlos es solo para administradores.
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| POST | `/api/contacto` | Cualquiera | Envía un mensaje |
+| GET | `/api/contacto?pendientes=true` | Admin | Lista los mensajes (o solo los no leídos) |
+| PATCH | `/api/contacto/:id` | Admin | Marca un mensaje como leído (`{ "leido": true }`) |
+
+## Reportes
+
+Solo para administradores. Todo se calcula con consultas SQL sobre la base real y muestra solo datos administrativos (cantidades, estados y montos), sin información clínica.
+
+| Método | Ruta | Qué entrega |
+|---|---|---|
+| GET | `/api/reportes/resumen` | Totales del dashboard y últimas 5 solicitudes |
+| GET | `/api/reportes/citas?desde=&hasta=&nutricionistaId=` | Atenciones por mes y por estado, distribución por nutricionista, tasa de inasistencia e ingresos por servicio |

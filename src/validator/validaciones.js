@@ -203,6 +203,9 @@ export function validarContacto(datos = {}) {
   });
 }
 
+// Roles del sistema. "cliente" es el paciente de la clínica.
+export const ROLES = ['admin', 'cliente', 'nutricionista'];
+
 // Formulario de usuario del admin. En edición la contraseña es opcional
 // (si se deja vacía, se mantiene la actual).
 export function validarUsuario(datos = {}, { esEdicion = false } = {}) {
@@ -213,7 +216,10 @@ export function validarUsuario(datos = {}, { esEdicion = false } = {}) {
     apellidos: validarNombre(datos.apellidos, 'Los apellidos'),
     correo: validarCorreo(datos.correo),
     telefono: validarTelefono(datos.telefono),
-    rol: ['admin', 'cliente'].includes(datos.rol) ? null : 'Elige un rol.',
+    rol: ROLES.includes(datos.rol) ? null : 'Elige un rol.',
+    nutricionistaId: datos.rol === 'nutricionista' && !datos.nutricionistaId
+      ? 'Elige qué nutricionista es esta cuenta.'
+      : null,
     password: esEdicion && passwordVacia ? null : validarPassword(datos.password),
   });
 }
