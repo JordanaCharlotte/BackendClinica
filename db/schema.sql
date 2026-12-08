@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS usuarios (
     correo        VARCHAR(100) NOT NULL UNIQUE,
     telefono      VARCHAR(15),
     password_hash VARCHAR(255) NOT NULL,
-    rol           VARCHAR(10)  NOT NULL DEFAULT 'cliente' CHECK (rol IN ('admin', 'cliente'))
+    rol           VARCHAR(15)  NOT NULL DEFAULT 'cliente' CHECK (rol IN ('admin', 'cliente', 'nutricionista')),
+    activo        BOOLEAN      NOT NULL DEFAULT TRUE,
+    creado_en     TIMESTAMP    NOT NULL DEFAULT NOW()
 );
 
 -- Catálogo de servicios (data/servicios.js).
@@ -53,8 +55,11 @@ CREATE TABLE IF NOT EXISTS citas (
     correo           VARCHAR(100) NOT NULL,
     precio           INTEGER     NOT NULL CHECK (precio >= 0),
     estado           VARCHAR(15) NOT NULL DEFAULT 'pendiente'
-                     CHECK (estado IN ('pendiente', 'confirmada', 'reprogramada', 'cancelada'))
+                     CHECK (estado IN ('pendiente', 'confirmada', 'reprogramada', 'cancelada', 'inasistencia'))
 );
+
+-- Un usuario con rol nutricionista queda vinculado a su ficha de profesional.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nutricionista_id VARCHAR(10) REFERENCES nutricionistas(id) ON DELETE SET NULL;
 
 -- Sesiones: tokens de renovación, para poder cerrar sesión y renovar el acceso.
 CREATE TABLE IF NOT EXISTS sesiones (

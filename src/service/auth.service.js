@@ -43,10 +43,36 @@ export async function iniciarSesion(correo, password) {
   if (!usuario || !(await bcrypt.compare(password, usuario.password_hash))) {
     return { ok: false, error: 'Correo o contraseña incorrectos.' };
   }
+  // La contraseña es correcta, pero la cuenta fue desactivada por un administrador.
+  if (!usuario.activo) {
+    return { ok: false, estado: 403, error: 'Tu cuenta está desactivada. Contacta a la clínica.' };
+  }
   const { password_hash: _omitida, ...sinPassword } = usuario;
   return { ok: true, usuario: sinPassword, token: crearToken(sinPassword) };
 }
 
 export async function obtenerUsuarioActual(id) {
   return Usuario.buscarPorId(id);
+}
+
+// Renueva el token de una sesión válida (el frontend lo pide antes de que venza).
+// Se vuelve a leer el usuario, así el token nuevo lleva el rol actual.
+export async function renovarToken(id) {
+  const usuario = await Usuario.buscarPorId(id);
+  if (!usuario || !usuario.activo) return { ok: false, error: 'La sesión ya no es válida.' };
+  return { ok: true, usuario, token: crearToken(usuario) };
+}
+
+// Perfil propio: nombre, apellidos, teléfono y contraseña. El RUN, el correo y el rol
+// no se cambian aquí (eso lo hace un administrador).
+export async function actualizarPerfil(id, datos) {
+  const passwordHash = datos.password ? await bcrypt.hash(datos.password, 10) : null;
+  const usuario = await Usuario.actualizarPerfil(id, {
+    nombre: String(datos.nombre ?? '').trim(),
+    apellidos: String(datos.apellidos ?? '').trim(),
+    telefono: String(datos.telefono ?? '').replace(/\s/g, ''),
+    passwordHash,
+  });
+  if (!usuario) return { ok: false, estado: 404, error: 'El usuario no existe.' };
+  return { ok: true, estado: 200, usuario };
 }
