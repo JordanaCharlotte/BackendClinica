@@ -445,12 +445,12 @@ const swaggerDocument = {
   
       '/api/citas': {
       get: {
-        summary: 'Listar citas',
+        summary: 'Listar citas según el rol: admin todas, nutricionista sus citas y cliente sus propias citas',
         tags: ['Citas'],
         security: [{ bearerAuth: [] }],
         responses: {
           200: {
-            description: 'Citas obtenidas correctamente',
+            description: 'Citas obtenidas correctamente según el rol del usuario autenticado',
           },
           401: {
             description: 'Token faltante o inválido',
@@ -552,7 +552,7 @@ const swaggerDocument = {
       },
 
       delete: {
-        summary: 'Cancelar una cita',
+        summary: 'Cancelar una cita: admin cualquier cita o cliente solamente la propia',
         tags: ['Citas'],
         security: [{ bearerAuth: [] }],
         responses: {
@@ -566,7 +566,7 @@ const swaggerDocument = {
             description: 'Token faltante o inválido',
           },
           403: {
-            description: 'No tienes permisos para cancelar la cita',
+            description: 'El cliente solo puede cancelar su propia cita; el administrador puede cancelar cualquier cita',
           },
           404: {
             description: 'Cita no encontrada',
@@ -575,9 +575,71 @@ const swaggerDocument = {
       },
     },
 
+        '/api/citas/{id}/estado': {
+      patch: {
+        summary: 'Cambiar el estado de una cita',
+        tags: ['Citas'],
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            description: 'ID de la cita',
+            schema: {
+              type: 'integer',
+              example: 7,
+            },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['estado'],
+                properties: {
+                  estado: {
+                    type: 'string',
+                    enum: [
+                      'pendiente',
+                      'confirmada',
+                      'atendida',
+                      'cancelada',
+                    ],
+                    example: 'confirmada',
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Estado de la cita actualizado correctamente',
+          },
+          400: {
+            description: 'Estado o ID inválido',
+          },
+          401: {
+            description: 'Token faltante o inválido',
+          },
+          403: {
+            description:
+              'Solo un administrador o nutricionista puede cambiar el estado',
+          },
+          404: {
+            description: 'Cita no encontrada',
+          },
+        },
+      },
+    },
+
+
     '/api/citas/{id}/reprogramar': {
       patch: {
-        summary: 'Reprogramar una cita',
+        summary: 'Reprogramar una cita: admin cualquier cita o cliente solamente la propia',
         tags: ['Citas'],
         security: [{ bearerAuth: [] }],
         parameters: [
@@ -625,7 +687,7 @@ const swaggerDocument = {
             description: 'Token faltante o inválido',
           },
           403: {
-            description: 'No tienes permisos para reprogramar la cita',
+            description: 'El cliente solo puede reprogramar su propia cita; el administrador puede reprogramar cualquier cita',
           },
           404: {
             description: 'Cita no encontrada',
