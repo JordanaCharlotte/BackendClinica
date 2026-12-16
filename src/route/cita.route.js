@@ -3,6 +3,7 @@ import {
   crearCita,
   obtenerCitas,
   obtenerCita,
+  cambiarEstadoCita,
   reprogramarCita,
   cancelarCita,
 } from '../controller/cita.controller.js';
@@ -17,19 +18,21 @@ router.post('/', verificarToken, crearCita);
 
 router.get('/', verificarToken, obtenerCitas);
 
+router.patch('/:id/estado', verificarToken, permitirRoles('admin', 'nutricionista'), cambiarEstadoCita,);
+
 router.get('/:id', verificarToken, obtenerCita);
 
 router.patch(
   '/:id/reprogramar',
   verificarToken,
-  permitirRoles('admin'),
+  permitirRoles('admin', 'cliente'),
   reprogramarCita,
 );
 
 router.delete(
   '/:id',
   verificarToken,
-  permitirRoles('admin'),
+  permitirRoles('admin', 'cliente'),
   cancelarCita,
 );
 

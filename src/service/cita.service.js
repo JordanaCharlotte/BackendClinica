@@ -1,7 +1,6 @@
 import * as Cita from '../repository/cita.repository.js';
 import * as Usuario from '../repository/usuario.repository.js';
 import * as Servicio from '../repository/servicio.repository.js';
-import * as Nutricionista from '../repository/nutricionista.repository.js';
 
 
 function obtenerFechaChile() {
@@ -183,6 +182,20 @@ export async function obtenerCitas(usuarioId, rol) {
 
   if (rol === 'admin') {
     citas = await Cita.buscarTodasLasCitas();
+  } else if (rol === 'nutricionista') {
+    const usuario = await Usuario.buscarPorId(usuarioId);
+
+    if (!usuario || !usuario.nutricionista_id) {
+      return {
+        ok: false,
+        estado: 404,
+        error: 'El nutricionista no está asociado a un profesional.',
+      };
+    }
+
+    citas = await Cita.buscarCitasPorNutricionista(
+      usuario.nutricionista_id,
+    );
   } else {
     citas = await Cita.buscarCitasPorUsuario(usuarioId);
   }
@@ -220,7 +233,66 @@ export async function obtenerCita(id, usuarioId, rol) {
   };
 }
 
-export async function reprogramarCita(id, datos) {
+export async function cambiarEstadoCita(id, estado, usuario) {
+  const estadosPermitidos = [
+    'confirmada',
+    'inasistencia',
+    'cancelada',
+  ];
+
+  if (!estadosPermitidos.includes(estado)) {
+    return {
+      ok: false,
+      estado: 400,
+      error: 'El estado de la cita no es válido.',
+    };
+  }
+
+  const cita = await Cita.buscarCitaPorId(id);
+
+  if (!cita) {
+    return {
+      ok: false,
+      estado: 404,
+      error: 'La cita no existe.',
+    };
+  }
+
+  if (usuario.rol !== 'admin' && usuario.rol !== 'nutricionista') {
+    return {
+      ok: false,
+      estado: 403,
+      error: 'No tienes permiso para cambiar el estado de esta cita.',
+    };
+  }
+
+  if (usuario.rol === 'nutricionista') {
+    const profesional = await Usuario.buscarPorId(usuario.id);
+
+    if (
+      !profesional ||
+      profesional.nutricionista_id !== cita.nutricionista_id
+    ) {
+      return {
+        ok: false,
+        estado: 403,
+        error: 'No puedes modificar una cita de otro nutricionista.',
+      };
+    }
+  }
+
+  const citaActualizada = await Cita.actualizarCita(id, {
+    estado,
+  });
+
+  return {
+    ok: true,
+    estado: 200,
+    cita: citaActualizada,
+  };
+}
+
+export async function reprogramarCita(id, datos, usuario) {
   const citaActual = await Cita.buscarCitaPorId(id);
 
   if (!citaActual) {
@@ -228,6 +300,17 @@ export async function reprogramarCita(id, datos) {
       ok: false,
       estado: 404,
       error: 'La cita no existe.',
+    };
+  }
+
+  if (
+    usuario.rol === 'cliente' &&
+    Number(citaActual.usuario_id) !== Number(usuario.id)
+  ) {
+    return {
+      ok: false,
+      estado: 403,
+      error: 'No puedes reprogramar una cita de otro usuario.',
     };
   }
 
@@ -271,7 +354,7 @@ export async function reprogramarCita(id, datos) {
     }
   }
 
-    const nuevaFecha = datos.fecha || citaActual.fecha;
+  const nuevaFecha = datos.fecha || citaActual.fecha;
   const nuevaHora = datos.hora || citaActual.hora;
 
   const horarioOcupado = await Cita.existeHorario(
@@ -302,18 +385,39 @@ export async function reprogramarCita(id, datos) {
   };
 }
 
-export async function cancelarCita(id) {
-  const cita = await Cita.actualizarCita(id, {
-    estado: 'cancelada',
-  });
+export async function cancelarCita(id, usuario) {
+  const citaActual = await Cita.buscarCitaPorId(id);
 
-  if (!cita) {
+  if (!citaActual) {
     return {
       ok: false,
       estado: 404,
       error: 'La cita no existe.',
     };
   }
+
+  if (
+    usuario.rol === 'cliente' &&
+    Number(citaActual.usuario_id) !== Number(usuario.id)
+  ) {
+    return {
+      ok: false,
+      estado: 403,
+      error: 'No puedes cancelar una cita de otro usuario.',
+    };
+  }
+
+  if (citaActual.estado === 'cancelada') {
+    return {
+      ok: false,
+      estado: 409,
+      error: 'La cita ya está cancelada.',
+    };
+  }
+
+  const cita = await Cita.actualizarCita(id, {
+    estado: 'cancelada',
+  });
 
   return {
     ok: true,

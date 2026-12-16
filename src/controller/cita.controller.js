@@ -73,16 +73,22 @@ export async function obtenerCita(req, res) {
   }
 }
 
-export async function reprogramarCita(req, res) {
+export async function cambiarEstadoCita(req, res) {
   try {
     const id = Number(req.params.id);
+    const estado = req.body.estado;
 
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({
-        error: "El id de la cita no es válido.",
+        error: 'El id de la cita no es válido.',
       });
     }
-    const resultado = await citaService.reprogramarCita(id, req.body);
+
+    const resultado = await citaService.cambiarEstadoCita(
+      id,
+      estado,
+      req.usuario,
+    );
 
     if (!resultado.ok) {
       return res.status(resultado.estado).json({
@@ -90,7 +96,39 @@ export async function reprogramarCita(req, res) {
       });
     }
 
-    res.status(resultado.estado).json(resultado.cita);
+    return res.status(resultado.estado).json(resultado.cita);
+  } catch (error) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: 'No se pudo cambiar el estado de la cita.',
+    });
+  }
+}
+
+export async function reprogramarCita(req, res) {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        error: 'El id de la cita no es válido.',
+      });
+    }
+
+    const resultado = await citaService.reprogramarCita(
+      id,
+      req.body,
+      req.usuario,
+    );
+
+    if (!resultado.ok) {
+      return res.status(resultado.estado).json({
+        error: resultado.error,
+      });
+    }
+
+    return res.status(resultado.estado).json(resultado.cita);
   } catch (error) {
     console.error(error);
 
@@ -110,7 +148,10 @@ export async function cancelarCita(req, res) {
       });
     }
 
-    const resultado = await citaService.cancelarCita(id);
+    const resultado = await citaService.cancelarCita(
+      id,
+      req.usuario,
+    );
 
     if (!resultado.ok) {
       return res.status(resultado.estado).json({

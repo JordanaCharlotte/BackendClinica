@@ -124,6 +124,35 @@ export async function buscarCitasPorUsuario(usuarioId) {
   return rows;
 }
 
+export async function buscarCitasPorNutricionista(nutricionistaId) {
+  const { rows } = await pool.query(
+    `SELECT
+       c.id,
+       c.usuario_id,
+       u.nombre AS usuario,
+       u.correo AS usuario_correo,
+       c.servicio_id,
+       s.nombre AS servicio,
+       c.nutricionista_id,
+       n.nombre AS nutricionista,
+       c.fecha::text AS fecha,
+       c.hora,
+       c.nombre,
+       c.correo,
+       c.precio,
+       c.estado
+     FROM citas c
+     INNER JOIN usuarios u ON u.id = c.usuario_id
+     INNER JOIN servicios s ON s.id = c.servicio_id
+     INNER JOIN nutricionistas n ON n.id = c.nutricionista_id
+     WHERE c.nutricionista_id = $1
+     ORDER BY c.fecha, c.hora`,
+    [nutricionistaId],
+  );
+
+  return rows;
+}
+
 export async function buscarTodasLasCitas() {
   const { rows } = await pool.query(
     `SELECT
