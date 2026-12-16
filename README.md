@@ -11,7 +11,7 @@ Documentación de la API (Swagger): http://54.83.1.218:3000/api-docs
 
 1. Instalar las dependencias con `npm install`
 2. Copiar `.env.example` como `.env` y completar los datos de la base de datos y la clave `JWT_SECRET`
-3. Crear las tablas con `psql -f db/schema.sql` (base nueva) o actualizar una base existente con `psql -f db/migracion_eft.sql`
+3. Crear las tablas con `psql -f db/schema.sql` (base nueva) o actualizar una base existente con `psql -f db/migracion_eft.sql` y `psql -f db/migracion_fichas.sql`
 4. Cargar los datos de prueba con `npm run seed`
 5. Iniciar el servidor con `npm start` (en el servidor se deja corriendo con pm2)
 6. Abrir la documentación en `http://localhost:3000/api-docs`
@@ -235,6 +235,20 @@ Sin token responde **401**; con un usuario que no es admin responde **403**.
 - Para el rol nutricionista hay que indicar qué profesional es (`nutricionistaId`).
 - Desactivar no borra: la persona no puede entrar, pero sus citas e historial se conservan.
 - El administrador no puede desactivarse a sí mismo ni desactivar al único administrador activo (409).
+
+## Ficha clínica, mediciones y plan alimenticio
+
+Los datos clínicos solo los ven el propio paciente y el nutricionista que lo atiende (el que tiene citas con él). El paciente solo puede leer los suyos; el nutricionista registra y edita. El administrador y los demás profesionales reciben 403, para proteger la privacidad de los datos de salud.
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| GET | `/api/pacientes` | Nutricionista | Lista sus pacientes |
+| GET | `/api/pacientes/:id/ficha` | Paciente (el suyo) o su nutricionista | Ficha, mediciones con IMC, plan vigente, planes anteriores y progreso |
+| PUT | `/api/pacientes/:id/ficha` | Su nutricionista | Crea o actualiza la ficha |
+| POST | `/api/pacientes/:id/mediciones` | Su nutricionista | Registra peso, talla y cintura (no en fecha futura) |
+| POST | `/api/pacientes/:id/plan` | Su nutricionista | Registra un plan nuevo, que pasa a ser el vigente |
+
+Las tablas se crean con `db/migracion_fichas.sql`. Las pruebas de estas reglas están en `tests/ficha.service.test.js` (`npm test`).
 
 ## Contacto
 

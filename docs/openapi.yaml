@@ -17,6 +17,8 @@ tags:
     description: Administración de usuarios, roles y cuentas (solo admin)
   - name: Reportes
     description: Reportes administrativos calculados con la base de datos (solo admin)
+  - name: Ficha clínica
+    description: Ficha, mediciones y plan alimenticio. Solo los ven el propio paciente y el nutricionista que lo atiende
   - name: Contacto
     description: Formulario de contacto del sitio (enviar es público; leer es solo admin)
   - name: Citas
@@ -132,6 +134,59 @@ components:
       required: [activo]
       properties:
         activo: { type: boolean, example: false }
+    FichaEntrada:
+      type: object
+      required: [objetivo]
+      properties:
+        objetivo: { type: string, example: 'Bajar 5 kg en 3 meses' }
+        antecedentes: { type: string, maxLength: 1000, example: 'Resistencia a la insulina' }
+        observaciones: { type: string, maxLength: 1000, example: 'Prefiere comidas caseras' }
+    MedicionEntrada:
+      type: object
+      required: [fecha, pesoKg, tallaCm]
+      properties:
+        fecha: { type: string, format: date, example: '2026-12-01', description: 'No puede ser futura' }
+        pesoKg: { type: number, example: 76.1, description: 'Entre 2 y 400 kg' }
+        tallaCm: { type: number, example: 165, description: 'Entre 40 y 250 cm' }
+        cinturaCm: { type: number, example: 89, description: 'Opcional, entre 30 y 250 cm' }
+        notas: { type: string, maxLength: 300, example: 'Buena adherencia al plan' }
+    Medicion:
+      type: object
+      properties:
+        id: { type: integer, example: 2 }
+        fecha: { type: string, format: date, example: '2026-12-01' }
+        peso_kg: { type: number, example: 76.1 }
+        talla_cm: { type: number, example: 165 }
+        cintura_cm: { type: number, nullable: true, example: 89 }
+        imc: { type: number, example: 28 }
+        notas: { type: string }
+        nutricionista: { type: string, example: 'Nut. Daniela Morales C.' }
+    PlanEntrada:
+      type: object
+      required: [objetivo, indicaciones]
+      properties:
+        objetivo: { type: string, example: 'Déficit calórico moderado' }
+        indicaciones: { type: string, minLength: 10, maxLength: 2000, example: 'Desayuno con proteína, 5 porciones de verduras al día y 2 litros de agua.' }
+        vigenteDesde: { type: string, format: date, example: '2026-12-16', description: 'Opcional, por defecto hoy' }
+    FichaCompleta:
+      type: object
+      properties:
+        paciente: { type: object }
+        ficha: { type: object, nullable: true }
+        mediciones: { type: array, items: { $ref: '#/components/schemas/Medicion' } }
+        plan_vigente: { type: object, nullable: true }
+        planes_anteriores: { type: array, items: { type: object } }
+        progreso:
+          type: object
+          nullable: true
+          properties:
+            sesiones: { type: integer, example: 2 }
+            peso_inicial: { type: number, example: 78.4 }
+            peso_actual: { type: number, example: 76.1 }
+            diferencia_peso: { type: number, example: -2.3 }
+            diferencia_cintura: { type: number, example: -3 }
+            imc_actual: { type: number, example: 28 }
+            clasificacion_imc: { type: string, example: 'Sobrepeso' }
     MensajeContacto:
       type: object
       required: [nombre, correo, asunto, mensaje]
@@ -502,6 +557,94 @@ paths:
         '400': { $ref: '#/components/responses/Validacion' }
         '401': { $ref: '#/components/responses/SinToken' }
         '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /pacientes:
+    get:
+      tags: [Ficha clínica]
+      summary: Pacientes del nutricionista de la sesión
+      description: Solo rol nutricionista. Son los pacientes que tienen citas con su profesional.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Lista de pacientes con su próxima cita y su última medición }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+
+  /pacientes/{id}/ficha:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer }, description: 'Id del paciente' }
+    get:
+      tags: [Ficha clínica]
+      summary: Ficha, mediciones, plan vigente y progreso del paciente
+      description: >
+        El paciente solo puede ver la suya y su nutricionista solo la de sus pacientes.
+        El administrador y otros profesionales reciben 403 (privacidad de los datos de salud).
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Datos clínicos del paciente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FichaCompleta' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Ficha clínica]
+      summary: Crea o actualiza la ficha del paciente (solo su nutricionista)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FichaEntrada' }
+      responses:
+        '200': { description: Ficha guardada }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /pacientes/{id}/mediciones:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Ficha clínica]
+      summary: Registra una medición (solo su nutricionista)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MedicionEntrada' }
+      responses:
+        '201':
+          description: Medición registrada, con el IMC calculado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Medicion' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /pacientes/{id}/plan:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Ficha clínica]
+      summary: Registra un plan alimenticio nuevo, que pasa a ser el vigente (solo su nutricionista)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlanEntrada' }
+      responses:
+        '201': { description: Plan registrado }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/SinToken' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
 
   /contacto:
     post:
